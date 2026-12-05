@@ -11,9 +11,20 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import UnitOfTime
 from homeassistant.core import callback
-from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+)
 
-from .const import CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS, DOMAIN, NAME
+from .const import (
+    CONF_CHECK_INTERVAL_HOURS,
+    CONF_SHOW_REPAIRS,
+    DEFAULT_CHECK_INTERVAL_HOURS,
+    DEFAULT_SHOW_REPAIRS,
+    DOMAIN,
+    NAME,
+)
 
 
 class ZHACoordinatorFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -43,29 +54,34 @@ class ZHACoordinatorFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class FirmwareOptionsFlow(OptionsFlowWithReload):
-    """Configure how often to check for new firmware."""
+    """Configure firmware checks and their Repairs entry."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show or save the check interval."""
+        """Show or save the firmware update settings."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
 
-        interval = self.config_entry.options.get(
-            CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS
-        )
+        options = self.config_entry.options
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_CHECK_INTERVAL_HOURS, default=interval
+                        CONF_CHECK_INTERVAL_HOURS,
+                        default=options.get(
+                            CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS
+                        ),
                     ): NumberSelector(
                         NumberSelectorConfig(
                             min=1, unit_of_measurement=UnitOfTime.HOURS
                         )
-                    )
+                    ),
+                    vol.Required(
+                        CONF_SHOW_REPAIRS,
+                        default=options.get(CONF_SHOW_REPAIRS, DEFAULT_SHOW_REPAIRS),
+                    ): BooleanSelector(),
                 }
             ),
         )

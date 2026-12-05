@@ -10,12 +10,20 @@
     "step": {
       "init": {
         "data": {
-          "check_interval_hours": "Firmware check interval"
+          "check_interval_hours": "Firmware check interval",
+          "show_repairs": "Show firmware updates in Repairs"
         },
         "data_description": {
-          "check_interval_hours": "How often to check SONOFF for new coordinator firmware."
+          "check_interval_hours": "How often to check SONOFF for new coordinator firmware.",
+          "show_repairs": "Show a Repairs entry on the main Settings page when new firmware is available."
         }
       }
+    }
+  },
+  "issues": {
+    "firmware_update_available": {
+      "title": "SONOFF LMG21 firmware update available",
+      "description": "Firmware {latest_version} is available for your SONOFF Dongle-LMG21. The coordinator is running {installed_version}. Use SONOFF Dongle Flasher to install the update."
     }
   }
 }

@@ -50,10 +50,17 @@ async def test_with_zha_creates_singleton_entry(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("options", "expected"), [({}, 6), ({"check_interval_hours": 2}, 2)]
+    ("options", "expected"),
+    [
+        ({}, {"check_interval_hours": 6, "show_repairs": True}),
+        (
+            {"check_interval_hours": 2, "show_repairs": False},
+            {"check_interval_hours": 2, "show_repairs": False},
+        ),
+    ],
 )
-async def test_options_flow_displays_and_saves_the_check_interval(options, expected):
-    """Show the current interval and save a replacement through Configure."""
+async def test_options_flow_displays_and_saves_firmware_settings(options, expected):
+    """Show both saved settings and preserve the interval when toggling Repairs."""
     import voluptuous as vol
 
     entry = SimpleNamespace(options=options)
@@ -66,10 +73,11 @@ async def test_options_flow_displays_and_saves_the_check_interval(options, expec
     result = await flow.async_step_init()
     assert result["type"] is FlowResultType.FORM
     schema = result["data_schema"]
-    assert schema({}) == {"check_interval_hours": expected}
+    assert schema({}) == expected
     with pytest.raises(vol.Invalid):
         schema({"check_interval_hours": 0})
 
-    submitted = await flow.async_step_init(schema({"check_interval_hours": 12}))
+    changed = {**expected, "show_repairs": not expected["show_repairs"]}
+    submitted = await flow.async_step_init(schema(changed))
     assert submitted["type"] is FlowResultType.CREATE_ENTRY
-    assert submitted["data"] == {"check_interval_hours": 12}
+    assert submitted["data"] == changed
