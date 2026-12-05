@@ -9,9 +9,9 @@
     "persistent_notification",
     "zha"
   ],
-  "documentation": "https://www.home-assistant.io/integrations/zha/",
+  "documentation": "https://github.com/jnstockley/ha-zha-coordinator-firmware#readme",
   "integration_type": "service",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "1.0.0b1"
 }
