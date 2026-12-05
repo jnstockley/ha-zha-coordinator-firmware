@@ -17,5 +17,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "firmware_update_available": {
+      "title": "SONOFF LMG21 firmware update available",
+      "description": "Firmware {latest_version} is available for your SONOFF Dongle-LMG21. The coordinator is running {installed_version}. Use SONOFF Dongle Flasher to install the update."
+    }
   }
 }

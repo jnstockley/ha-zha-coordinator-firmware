@@ -9,8 +9,10 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
 from custom_components.zha_coordinator_firmware import async_setup_entry, coordinator
+from custom_components.zha_coordinator_firmware.const import DOMAIN, FLASHER_URL
 from custom_components.zha_coordinator_firmware.coordinator import (
     FirmwareCoordinator,
     FirmwareStatus,
@@ -104,8 +106,8 @@ async def test_a_requested_refresh_can_bypass_the_catalog_cache(updater):
     assert session.get.call_count == 2
 
 
-async def test_setup_with_legacy_notification_option_forwards_update_platform(updater):
-    """A saved notification preference still loads the native update platform only."""
+async def test_pending_firmware_creates_a_repair_and_keeps_the_update_platform(updater):
+    """Surface the update in Repairs without posting a persistent notification."""
     update, _, _, _ = updater
     hass = update.hass
     forward = AsyncMock()
@@ -127,7 +129,34 @@ async def test_setup_with_legacy_notification_option_forwards_update_platform(up
         await hass.async_block_till_done()
 
         forward.assert_awaited_once_with(entry, [Platform.SENSOR, Platform.UPDATE])
-        assert entry.runtime_data.data == FirmwareStatus("7.4.5", "8.0.2", True)
+        firmware = entry.runtime_data
+        assert firmware.data == FirmwareStatus("7.4.5", "8.0.2", True)
+        registry = ir.async_get(hass)
+        issue_id = "firmware_update_available_8.0.2"
+        issue = registry.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None
+        assert issue.learn_more_url == FLASHER_URL
+        assert issue.translation_placeholders == {
+            "installed_version": "7.4.5",
+            "latest_version": "8.0.2",
+        }
+
+        registry.async_ignore(DOMAIN, issue_id, True)
+        firmware.async_set_updated_data(FirmwareStatus("7.4.5", None, True))
+        firmware.async_set_updated_data(FirmwareStatus("7.4.5", "8.0.2", True))
+        issue = registry.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None and issue.dismissed_version is not None
+
+        firmware.async_set_updated_data(FirmwareStatus("7.4.5", "8.1.0", True))
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
+        new_issue_id = "firmware_update_available_8.1.0"
+        issue = registry.async_get_issue(DOMAIN, new_issue_id)
+        assert issue is not None and issue.dismissed_version is None
+        assert issue.translation_placeholders["latest_version"] == "8.1.0"
+
+        firmware.async_set_updated_data(FirmwareStatus("8.1.0", "8.1.0", True))
+        assert registry.async_get_issue(DOMAIN, new_issue_id) is None
+        await hass.async_block_till_done()
         notification_changed.assert_not_called()
     finally:
         unsubscribe()
