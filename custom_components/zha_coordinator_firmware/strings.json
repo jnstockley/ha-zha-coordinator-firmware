@@ -1,0 +1,18 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "ZHA Coordinator Firmware is already configured.",
+      "zha_not_configured": "Set up and enable Zigbee Home Automation first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Firmware notifications",
+        "data": {
+          "notify": "Notify in Home Assistant when new firmware is available"
+        }
+      }
+    }
+  }
+}

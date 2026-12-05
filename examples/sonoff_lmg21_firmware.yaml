@@ -1,0 +1,79 @@
+# Home Assistant package. Requires the ZHA Coordinator Firmware integration.
+rest:
+  - resource: https://raw.githubusercontent.com/iHost-Open-Source-Project/hassio-ihost-sonoff-dongle-flasher/main/firmware-build/FIRMWARE_LIST.json
+    scan_interval: 86400
+    timeout: 30
+    sensor:
+      - name: SONOFF LMG21 latest stable firmware
+        unique_id: sonoff_lmg21_latest_stable_firmware
+        value_template: >-
+          {%- set latest = namespace(value=none) -%}
+          {%- set catalog = value_json if value_json is mapping else {} -%}
+          {%- for entry in catalog.get('firmwareList', [])
+            if entry.get('dongleType') == 'Dongle-LMG21'
+            and entry.get('firmwareType') == 'Zigbee'
+            and entry.get('firmwareDesc') == 'stable' -%}
+            {%- set candidate = entry.get('version', '') -%}
+            {%- if candidate is string and candidate is match('^[0-9]+([.][0-9]+){2,3}$')
+              and (latest.value is none or version(candidate) > version(latest.value)) -%}
+              {%- set latest.value = candidate -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ latest.value }}
+
+template:
+  - update:
+      - name: SONOFF LMG21 coordinator firmware
+        unique_id: sonoff_lmg21_coordinator_firmware
+        default_entity_id: update.sonoff_lmg21_coordinator_firmware
+        device_class: firmware
+        availability: >-
+          {{ states('sensor.zha_coordinator_firmware') | trim
+               is match('^[0-9]+([.][0-9]+){2,3}$')
+             and states('sensor.sonoff_lmg21_latest_stable_firmware')
+               is match('^[0-9]+([.][0-9]+){2,3}$') }}
+        installed_version: "{{ states('sensor.zha_coordinator_firmware') | trim }}"
+        latest_version: "{{ states('sensor.sonoff_lmg21_latest_stable_firmware') }}"
+        release_url: https://dongle.sonoff.tech/guide/dongle-lmg21/how_to_upgrade_zigbee_firmware/
+        release_summary: "Use SONOFF Dongle Flasher to install the coordinator firmware."
+
+automation:
+  - id: sonoff_lmg21_firmware_notification
+    alias: SONOFF LMG21 firmware notification
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: update.sonoff_lmg21_coordinator_firmware
+        to:
+          - "on"
+          - "off"
+      - trigger: state
+        entity_id: update.sonoff_lmg21_coordinator_firmware
+        attribute: latest_version
+      - trigger: state
+        entity_id: update.sonoff_lmg21_coordinator_firmware
+        attribute: installed_version
+    actions:
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: update.sonoff_lmg21_coordinator_firmware
+                state: "on"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  notification_id: sonoff_lmg21_firmware
+                  title: SONOFF LMG21 firmware available
+                  message: >-
+                    Installed: {{ state_attr('update.sonoff_lmg21_coordinator_firmware', 'installed_version') }}.
+                    Available: {{ state_attr('update.sonoff_lmg21_coordinator_firmware', 'latest_version') }}.
+                    Use [SONOFF Dongle Flasher](https://dongle.sonoff.tech/guide/dongle-lmg21/how_to_upgrade_zigbee_firmware/)
+                    to install the update.
+          - conditions:
+              - condition: state
+                entity_id: update.sonoff_lmg21_coordinator_firmware
+                state: "off"
+            sequence:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: sonoff_lmg21_firmware
