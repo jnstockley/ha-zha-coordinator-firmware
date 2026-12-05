@@ -1,13 +1,16 @@
-"""Test refresh, retry, and in-app notification behavior offline."""
+"""Test firmware refresh and integration setup offline."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from aiohttp import ClientConnectionError
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from custom_components.zha_coordinator_firmware import coordinator
+from custom_components.zha_coordinator_firmware import async_setup_entry, coordinator
 from custom_components.zha_coordinator_firmware.coordinator import (
     FirmwareCoordinator,
     FirmwareStatus,
@@ -26,10 +29,12 @@ _CATALOG = {
 
 
 @pytest.fixture
-async def updater(monkeypatch, tmp_path):
+async def updater(monkeypatch, tmp_path, request):
     """Set up the real update coordinator with an offline catalog and fake ZHA."""
     hass = HomeAssistant(str(tmp_path))
-    entry = SimpleNamespace(options={}, async_on_unload=Mock())
+    entry = SimpleNamespace(
+        options=getattr(request, "param", {}), async_on_unload=Mock()
+    )
     updater = FirmwareCoordinator(hass, entry)
     now = Mock(return_value=100.0)
     radio = Mock(return_value=FirmwareStatus("7.4.5", is_lmg21=True))
@@ -46,7 +51,12 @@ async def updater(monkeypatch, tmp_path):
     await updater.async_shutdown()
 
 
-async def test_caches_catalog_while_reading_current_firmware(updater):
+@pytest.mark.parametrize(
+    ("updater", "interval_seconds"),
+    [({}, 21600), ({"check_interval_hours": 2}, 7200)],
+    indirect=["updater"],
+)
+async def test_caches_catalog_while_reading_current_firmware(updater, interval_seconds):
     """A 30-second radio refresh does not result in a second catalog request."""
     update, now, radio, session = updater
     assert await update._async_update_data() == FirmwareStatus("7.4.5", "8.0.2", True)
@@ -54,13 +64,16 @@ async def test_caches_catalog_while_reading_current_firmware(updater):
     radio.return_value = FirmwareStatus("7.5.0", is_lmg21=True)
     assert await update._async_update_data() == FirmwareStatus("7.5.0", "8.0.2", True)
     assert session.get.call_count == 1
-    now.return_value = 100 + 86400
+    now.return_value = 100 + interval_seconds - 1
+    await update._async_update_data()
+    assert session.get.call_count == 1
+    now.return_value += 1
     await update._async_update_data()
     assert session.get.call_count == 2
 
 
 async def test_catalog_failure_keeps_diagnostics_and_retries(updater):
-    """A catalog outage disables the alert without hiding the installed version."""
+    """A catalog outage keeps the installed version available for diagnostics."""
     update, now, _, session = updater
     enter = session.get.return_value.__aenter__
     enter.side_effect = ClientConnectionError()
@@ -83,7 +96,7 @@ async def test_no_catalog_request_for_other_radios(updater):
 
 
 async def test_a_requested_refresh_can_bypass_the_catalog_cache(updater):
-    """Home Assistant's check for updates can refresh before the daily interval."""
+    """Home Assistant's check for updates can refresh before the next scheduled check."""
     update, now, _, session = updater
     await update._async_update_data()
     now.return_value += 30
@@ -91,51 +104,32 @@ async def test_a_requested_refresh_can_bypass_the_catalog_cache(updater):
     assert session.get.call_count == 2
 
 
-async def test_alert_is_deduplicated_and_dismissed_after_upgrade(updater, monkeypatch):
-    """A notification updates per version pair and clears at the current version."""
+async def test_setup_with_legacy_notification_option_forwards_update_platform(updater):
+    """A saved notification preference still loads the native update platform only."""
     update, _, _, _ = updater
-    create, dismiss = Mock(), Mock()
-    monkeypatch.setattr(coordinator.persistent_notification, "async_create", create)
-    monkeypatch.setattr(coordinator.persistent_notification, "async_dismiss", dismiss)
-    update.data = FirmwareStatus("7.4.5", "8.0.2", True)
-    update.async_update_notification()
-    update.async_update_notification()
-    assert create.call_count == 1
-    update.data = FirmwareStatus("7.5.0", "8.0.2", True)
-    update.async_update_notification()
-    assert create.call_count == 2
-    assert "7.5.0" in create.call_args.args[1]
-    update.data = FirmwareStatus("8.0.2", "8.0.2", True)
-    update.async_update_notification()
-    dismiss.assert_called_once_with(update.hass, "sonoff_lmg21_firmware")
+    hass = update.hass
+    forward = AsyncMock()
+    hass.config_entries = SimpleNamespace(async_forward_entry_setups=forward)
+    notification_changed = Mock()
+    unsubscribe = persistent_notification.async_register_callback(
+        hass, notification_changed
+    )
+    entry = SimpleNamespace(
+        options={"notify": True},
+        state=ConfigEntryState.SETUP_IN_PROGRESS,
+        pref_disable_polling=True,
+        async_on_unload=Mock(),
+        runtime_data=None,
+    )
 
+    try:
+        assert await async_setup_entry(hass, entry)
+        await hass.async_block_till_done()
 
-async def test_notification_can_be_disabled(updater, monkeypatch):
-    """The options toggle suppresses notices and clears a previous alert."""
-    update, _, _, _ = updater
-    create, dismiss = Mock(), Mock()
-    monkeypatch.setattr(coordinator.persistent_notification, "async_create", create)
-    monkeypatch.setattr(coordinator.persistent_notification, "async_dismiss", dismiss)
-    entry = SimpleNamespace(options={"notify": False}, async_on_unload=Mock())
-    disabled = FirmwareCoordinator(update.hass, entry)
-    disabled.data = FirmwareStatus("7.4.5", "8.0.2", True)
-    disabled.async_update_notification()
-    create.assert_not_called()
-    dismiss.assert_called_once_with(update.hass, "sonoff_lmg21_firmware")
-    await disabled.async_shutdown()
-
-
-async def test_notification_clears_when_the_version_is_unknown(updater, monkeypatch):
-    """Loss of the old gateway or catalog clears an unverifiable notice."""
-    update, _, _, _ = updater
-    create, dismiss = Mock(), Mock()
-    monkeypatch.setattr(coordinator.persistent_notification, "async_create", create)
-    monkeypatch.setattr(coordinator.persistent_notification, "async_dismiss", dismiss)
-    update.data = FirmwareStatus("7.4.5", "8.0.2", True)
-    update.async_update_notification()
-    update.data = FirmwareStatus()
-    update.async_update_notification()
-    dismiss.assert_called_once_with(update.hass, "sonoff_lmg21_firmware")
-    update.data = FirmwareStatus("7.4.5", "8.0.2", True)
-    update.async_update_notification()
-    assert create.call_count == 2
+        forward.assert_awaited_once_with(entry, [Platform.SENSOR, Platform.UPDATE])
+        assert entry.runtime_data.data == FirmwareStatus("7.4.5", "8.0.2", True)
+        notification_changed.assert_not_called()
+    finally:
+        unsubscribe()
+        if entry.runtime_data is not None:
+            await entry.runtime_data.async_shutdown()

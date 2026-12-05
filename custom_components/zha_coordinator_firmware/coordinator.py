@@ -7,15 +7,19 @@ from datetime import timedelta
 from time import monotonic
 
 from aiohttp import ClientError
-from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .catalog import latest_lmg21_version, normalize_version, version_key
-from .const import CATALOG_URL, CONF_NOTIFY, FLASHER_URL, NAME, NOTIFICATION_ID
+from .catalog import latest_lmg21_version, normalize_version
+from .const import (
+    CATALOG_URL,
+    CONF_CHECK_INTERVAL_HOURS,
+    DEFAULT_CHECK_INTERVAL_HOURS,
+    NAME,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _LMG21_MODELS = {
@@ -27,7 +31,6 @@ _LMG21_MODELS = {
     "sonofflmg21",
 }
 _GENERIC_MODELS = {"", "unknown", "ezsp", "emberznet", "efr32mg21", "mg21"}
-_CATALOG_INTERVAL = 86400
 _RETRY_INTERVAL = 900
 
 
@@ -67,7 +70,7 @@ def _normalize_model(model: str | None) -> str:
 
 
 class FirmwareCoordinator(DataUpdateCoordinator[FirmwareStatus]):
-    """Refresh installed firmware and check for stable releases once a day."""
+    """Refresh installed firmware and check for stable releases periodically."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Set up the shared updater."""
@@ -79,10 +82,11 @@ class FirmwareCoordinator(DataUpdateCoordinator[FirmwareStatus]):
             update_interval=timedelta(seconds=30),
             always_update=False,
         )
-        self._notify = entry.options.get(CONF_NOTIFY, True)
+        self._catalog_interval = 3600 * entry.options.get(
+            CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS
+        )
         self._latest: str | None = None
         self._next_catalog_check = 0.0
-        self._alert: tuple[str, str] | None = None
 
     async def async_request_catalog_refresh(self) -> None:
         """Recheck the catalog when Home Assistant requests an update check."""
@@ -108,33 +112,10 @@ class FirmwareCoordinator(DataUpdateCoordinator[FirmwareStatus]):
             except (ClientError, TimeoutError, ValueError) as err:
                 self._latest = None
                 _LOGGER.debug("Unable to check SONOFF firmware catalog: %s", err)
-            interval = _CATALOG_INTERVAL if self._latest else _RETRY_INTERVAL
+            interval = self._catalog_interval if self._latest else _RETRY_INTERVAL
             self._next_catalog_check = monotonic() + interval
 
         return FirmwareStatus(radio.installed, self._latest, is_lmg21=True)
-
-    @callback
-    def async_update_notification(self) -> None:
-        """Show one in-app notification per installed and available version pair."""
-        installed, latest = self.data.installed, self.data.latest
-        if (
-            not self._notify
-            or not self.data.is_lmg21
-            or not installed
-            or not latest
-            or version_key(latest) <= version_key(installed)
-        ):
-            persistent_notification.async_dismiss(self.hass, NOTIFICATION_ID)
-            self._alert = None
-        elif self._alert != (installed, latest):
-            persistent_notification.async_create(
-                self.hass,
-                f"Installed: {installed}. Available: {latest}.\n\n"
-                f"Use [SONOFF Dongle Flasher]({FLASHER_URL}) to install the update.",
-                title="SONOFF LMG21 firmware available",
-                notification_id=NOTIFICATION_ID,
-            )
-            self._alert = (installed, latest)
 
 
 type FirmwareConfigEntry = ConfigEntry[FirmwareCoordinator]

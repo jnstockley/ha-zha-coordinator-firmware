@@ -2,16 +2,18 @@
 
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
+    OptionsFlowWithReload,
 )
+from homeassistant.const import UnitOfTime
 from homeassistant.core import callback
+from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig
 
-from .const import DOMAIN, NAME
-from .options_flow import FirmwareOptionsFlow
+from .const import CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS, DOMAIN, NAME
 
 
 class ZHACoordinatorFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -21,8 +23,8 @@ class ZHACoordinatorFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        """Return the notification settings flow."""
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlowWithReload:
+        """Return the firmware check settings flow."""
         return FirmwareOptionsFlow()
 
     async def async_step_user(
@@ -38,3 +40,32 @@ class ZHACoordinatorFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="zha_not_configured")
 
         return self.async_create_entry(title=NAME, data={})
+
+
+class FirmwareOptionsFlow(OptionsFlowWithReload):
+    """Configure how often to check for new firmware."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show or save the check interval."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        interval = self.config_entry.options.get(
+            CONF_CHECK_INTERVAL_HOURS, DEFAULT_CHECK_INTERVAL_HOURS
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_CHECK_INTERVAL_HOURS, default=interval
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=1, unit_of_measurement=UnitOfTime.HOURS
+                        )
+                    )
+                }
+            ),
+        )

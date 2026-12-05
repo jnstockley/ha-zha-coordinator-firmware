@@ -2,8 +2,8 @@
 
 DOMAIN = "zha_coordinator_firmware"
 NAME = "ZHA Coordinator Firmware"
-CONF_NOTIFY = "notify"
-NOTIFICATION_ID = "sonoff_lmg21_firmware"
+CONF_CHECK_INTERVAL_HOURS = "check_interval_hours"
+DEFAULT_CHECK_INTERVAL_HOURS = 6
 FLASHER_URL = (
     "https://dongle.sonoff.tech/guide/dongle-lmg21/how_to_upgrade_zigbee_firmware/"
 )
