@@ -9,9 +9,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Firmware notifications",
         "data": {
-          "notify": "Notify in Home Assistant when new firmware is available"
+          "check_interval_hours": "Firmware check interval"
+        },
+        "data_description": {
+          "check_interval_hours": "How often to check SONOFF for new coordinator firmware."
         }
       }
     }

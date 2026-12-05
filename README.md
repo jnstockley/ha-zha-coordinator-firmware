@@ -3,7 +3,7 @@
 Home Assistant integration that reads the installed firmware version from the
 active ZHA coordinator. For the SONOFF Dongle-LMG21, it also compares that
 version against SONOFF's stable Zigbee coordinator catalog, shows available
-firmware in **Settings → Updates**, and can post an in-app notification.
+firmware in **Settings → Updates**.
 
 ## Installation
 
@@ -36,25 +36,22 @@ Complete the setup dialog if it opens after installation. Otherwise, go to
 Check the installed firmware at `sensor.zha_coordinator_firmware`. For a
 SONOFF Dongle-LMG21, check `update.sonoff_lmg21_firmware` for firmware availability.
 
-## Updates and notifications
+## Firmware updates
 
 The integration reads the active ZHA gateway every 30 seconds. For an LMG21 it
-fetches the stable coordinator catalog on startup and after 24 hours, and
-retries after 15 minutes if the catalog is unreachable or invalid. Both
-versions must be available before an update is shown.
+fetches the stable coordinator catalog on startup and every 6 hours by
+default. To change the interval, go to **Settings → Devices & services → ZHA
+Coordinator Firmware → Configure** and enter the number of hours between
+checks, with a minimum of 1 hour. If the catalog is unreachable or invalid,
+the integration retries after 15 minutes. Both versions must be available
+before an update is shown.
 You can request a fresh catalog check from **Settings → Updates → Check for updates**.
 
-In-app notifications are enabled by default. Use **Configure** on the
-integration page to turn them off. To send a Companion App push notification,
-create a Home Assistant automation that triggers when
-`update.sonoff_lmg21_firmware` turns `on`. To notify again when a newer release
-appears while an update is already pending, also watch its `latest_version`
-attribute and check that the entity is `on`.
-
-Open the update's manufacturer link and use **SONOFF Dongle Flasher** to
-apply firmware. The integration does not flash firmware or access the serial
-device directly. Other ZHA coordinators with a readable dotted firmware
-version get the diagnostic sensor only.
+Open **SONOFF LMG21 firmware** in **Settings → Updates** to see the installed
+and available versions. Home Assistant lists it under **Not installable updates**
+because the firmware is installed manually. Follow the **SONOFF Dongle Flasher**
+link in the update details. Other ZHA coordinators with a readable dotted
+firmware version get the diagnostic sensor only.
 
 ## Development
 

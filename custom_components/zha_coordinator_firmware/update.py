@@ -41,9 +41,7 @@ class SonoffLMG21FirmwareUpdate(CoordinatorEntity[FirmwareCoordinator], UpdateEn
     _attr_unique_id = "sonoff_lmg21_firmware"
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_release_url = FLASHER_URL
-    _attr_release_summary = (
-        "Use SONOFF Dongle Flasher to install the coordinator firmware."
-    )
+    _attr_release_summary = f"Use [SONOFF Dongle Flasher]({FLASHER_URL}) to install the coordinator firmware."
 
     @property
     def available(self) -> bool:
