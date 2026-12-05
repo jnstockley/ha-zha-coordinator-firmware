@@ -17,6 +17,9 @@ from custom_components.zha_coordinator_firmware.coordinator import (
     FirmwareCoordinator,
     FirmwareStatus,
 )
+from custom_components.zha_coordinator_firmware.repair_issues import (
+    async_update_firmware_repair,
+)
 
 _CATALOG = {
     "firmwareList": [
@@ -160,5 +163,44 @@ async def test_pending_firmware_creates_a_repair_and_keeps_the_update_platform(u
         notification_changed.assert_not_called()
     finally:
         unsubscribe()
+        if entry.runtime_data is not None:
+            await entry.runtime_data.async_shutdown()
+
+
+async def test_disabled_repairs_clears_existing_issue_and_keeps_update_platform(
+    updater,
+):
+    """Turning off Repairs clears the existing issue and suppresses later issues."""
+    update, _, _, _ = updater
+    hass = update.hass
+    forward = AsyncMock()
+    hass.config_entries = SimpleNamespace(async_forward_entry_setups=forward)
+    entry = SimpleNamespace(
+        options={"show_repairs": False},
+        state=ConfigEntryState.SETUP_IN_PROGRESS,
+        pref_disable_polling=True,
+        async_on_unload=Mock(),
+        runtime_data=None,
+    )
+    async_update_firmware_repair(hass, FirmwareStatus("7.4.5", "8.0.2", True))
+    registry = ir.async_get(hass)
+    assert (
+        registry.async_get_issue(DOMAIN, "firmware_update_available_8.0.2") is not None
+    )
+
+    try:
+        assert await async_setup_entry(hass, entry)
+        forward.assert_awaited_once_with(entry, [Platform.SENSOR, Platform.UPDATE])
+        assert (
+            registry.async_get_issue(DOMAIN, "firmware_update_available_8.0.2") is None
+        )
+
+        entry.runtime_data.async_set_updated_data(
+            FirmwareStatus("7.4.5", "8.1.0", True)
+        )
+        assert (
+            registry.async_get_issue(DOMAIN, "firmware_update_available_8.1.0") is None
+        )
+    finally:
         if entry.runtime_data is not None:
             await entry.runtime_data.async_shutdown()

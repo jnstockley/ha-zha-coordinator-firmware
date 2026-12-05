@@ -3,6 +3,7 @@
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 
+from .const import CONF_SHOW_REPAIRS, DEFAULT_SHOW_REPAIRS
 from .coordinator import FirmwareConfigEntry, FirmwareCoordinator
 from .repair_issues import async_clear_firmware_repairs, async_update_firmware_repair
 
@@ -16,6 +17,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: FirmwareConfigEntry) -> 
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    if not entry.options.get(CONF_SHOW_REPAIRS, DEFAULT_SHOW_REPAIRS):
+        async_clear_firmware_repairs(hass)
+        return True
 
     @callback
     def _update_repair() -> None:
