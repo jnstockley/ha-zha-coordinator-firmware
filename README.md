@@ -5,21 +5,36 @@ active ZHA coordinator. For the SONOFF Dongle-LMG21, it also compares that
 version against SONOFF's stable Zigbee coordinator catalog, shows available
 firmware in **Settings → Updates**, and can post an in-app notification.
 
-## Install or upgrade
+## Installation
 
-1. Copy `custom_components/zha_coordinator_firmware` into your Home Assistant
-   configuration directory under `custom_components`. For an upgrade, replace
-   the old directory with this version.
-2. If you previously installed the separate firmware alert YAML, remove
-   `sonoff_lmg21_firmware.yaml` from your configured packages directory. Keep
-   any package include and unrelated YAML. A copy outside the packages
-   directory is enough to keep it for reference.
-3. Check your configuration and restart Home Assistant. If the integration is
-   new, go to **Settings → Devices & services → Add integration** and choose
-   **ZHA Coordinator Firmware**. Existing entries upgrade in place.
-4. Check the version at `sensor.zha_coordinator_firmware` and the LMG21 update
-   at `update.sonoff_lmg21_firmware`. Remove any old unavailable YAML update
-   entity from the entity registry if it remains after the restart.
+Requires Home Assistant 2025.8.0 or newer and a configured ZHA integration.
+
+[Open ZHA Coordinator Firmware in Marketplace or HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=jnstockley&repository=ha-zha-coordinator-firmware&category=integration)
+
+### Home Assistant Marketplace (2026.11 and newer)
+
+1. Go to **Settings → Marketplace** and select **Add from link**.
+2. Enter `https://github.com/jnstockley/ha-zha-coordinator-firmware` and select
+   **Add**. Connect GitHub if prompted. If asked for a type, select **Integration**.
+3. Open **ZHA Coordinator Firmware**, select **Install**, and confirm. If Home
+   Assistant prompts you to restart, restart it before continuing.
+
+### HACS (Home Assistant 2025.8 through 2026.10)
+
+1. Open **HACS** and select **Custom repositories** from the three-dot menu.
+2. Enter `https://github.com/jnstockley/ha-zha-coordinator-firmware`, select
+   **Integration**, and select **Add**.
+3. Search for **ZHA Coordinator Firmware**, open it, and select **Download**.
+4. Restart Home Assistant.
+
+### Set up the integration
+
+Complete the setup dialog if it opens after installation. Otherwise, go to
+**Settings → Devices & services → Add integration** and choose
+**ZHA Coordinator Firmware**. If you already have an entry, it upgrades in place.
+
+Check the installed firmware at `sensor.zha_coordinator_firmware`. For a
+SONOFF Dongle-LMG21, check `update.sonoff_lmg21_firmware` for firmware availability.
 
 ## Updates and notifications
 
@@ -43,8 +58,8 @@ version get the diagnostic sensor only.
 
 ## Development
 
-Targets Home Assistant 2026.12. Use Python 3.14 and a virtual environment with
-`requirements-test.txt` installed.
+Requires Home Assistant 2025.8.0 or newer. Use Python 3.14 and a virtual
+environment with `requirements-test.txt` installed.
 
 ```sh
 python -m pytest -q
@@ -53,5 +68,4 @@ ruff format --check custom_components tests
 python -m compileall -q custom_components tests
 ```
 
-The source includes HACS metadata for publishing as a custom repository. The
-tests simulate the ZHA gateway and the remote catalog.
+The tests simulate the ZHA gateway and the remote catalog.

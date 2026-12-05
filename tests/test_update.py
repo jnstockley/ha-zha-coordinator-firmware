@@ -17,11 +17,11 @@ def test_update_is_read_only_and_compares_versions():
     )
     update = SonoffLMG21FirmwareUpdate(data)
     assert update.available
-    assert update.has_update
+    assert update.state == "on"
     assert not update.supported_features
     assert update.release_url
     data.data = FirmwareStatus("8.0.2", "8.0.2", True)
-    assert not update.has_update
+    assert update.state == "off"
     data.data = FirmwareStatus("8.0.2", None, True)
     assert not update.available
 
